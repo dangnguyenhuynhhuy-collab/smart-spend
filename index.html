@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#4f46e5" />
+    <!-- PWA: cài ứng dụng ra màn hình chính điện thoại -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="alternate icon" href="./favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Smart Spend" />
+    <meta name="description" content="Smart Spend — Ứng dụng quản lý chi tiêu cá nhân thông minh: dự trù ngân sách, gợi ý phân bổ lương, cảnh báo vượt ngân sách, báo cáo quý/năm." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <title>Smart Spend — Quản lý chi tiêu cá nhân</title>
+    <script>
+      // Áp dụng theme đã lưu trước khi render để tránh nháy màu (FOUC)
+      try {
+        // Kho du lieu tach theo tai khoan (smart-spend:v1:<id>) → quet tat ca key
+        var th = null;
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (!k || k.indexOf('smart-spend:v1') !== 0) continue;
+          try {
+            var t = JSON.parse(localStorage.getItem(k) || '{}');
+            if (t && t.state && t.state.settings && t.state.settings.theme) { th = t.state.settings.theme; }
+          } catch (e) {}
+        }
+        if (th === 'dark' || (!th && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
