@@ -14,6 +14,23 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    // Tách bundle thành nhiều chunk nhỏ: giúp tải song song, cache tốt hơn và
+    // mỗi file nằm gọn trong giới hạn kích thước khi đẩy lên GitHub Pages.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'icons', test: /node_modules[\\/]react-icons[\\/]/ },
+            {
+              name: 'charts',
+              test: /node_modules[\\/](recharts|d3-[a-z]+|victory-[a-z]+|react-redux|@reduxjs|immer|decimal\.js-light|redux)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: true,
     port: 5173,

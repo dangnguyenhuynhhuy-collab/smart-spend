@@ -1,44 +1,60 @@
 # DEPLOY SMART SPEND LÊN GITHUB PAGES (MIỄN PHÍ, URL CỐ ĐỊNH)
 
-Mọi thứ đã chuẩn bị sẵn: workflow GitHub Actions, đường dẫn tương đối để chạy
-được ở thư mục con, đã kiểm thử thật (11/11 e2e, 8/8 Excel + PWA, 5/5 nút Xoá)
-tại đường dẫn dạng `/smart-spend/`.
+**Link chính thức:** `https://dangnguyenhuynhhuy-collab.github.io/smart-spend/`
 
-Kết quả: `https://<tên-bạn>.github.io/smart-spend/` — URL này **cố định vĩnh viễn**,
-không đổi mỗi lần deploy, và ai cũng mở được.
+URL này **cố định vĩnh viễn** — không đổi mỗi lần deploy, ai cũng mở được,
+không cần đăng nhập GitHub.
 
 ---
 
-## CÁCH 1 — Tự làm trên web GitHub (không cần token, ~5 phút)
+## Trạng thái hiện tại
 
-### Bước 1. Tạo repository
+| Việc | Trạng thái |
+| --- | --- |
+| Mã nguồn đầy đủ đẩy lên nhánh `main` | ✅ xong (129 file) |
+| Bản build (HTML/CSS/JS/icon/PWA) đẩy lên nhánh `gh-pages` | ✅ xong |
+| File `.nojekyll` để GitHub Pages không chạy Jekyll | ✅ xong |
+| Bật Pages trong Settings | ⬜ **còn 1 cú bấm của bạn** |
 
-1. Vào **https://github.com/new**
-2. **Owner**: chọn tài khoản của bạn.
-3. **Repository name**: `smart-spend`
-4. **Public** (quan trọng — xem ghi chú cuối).
-5. **KHÔNG** tick "Add a README file", **KHÔNG** tick "Add .gitignore", **KHÔNG** chọn license.
-6. Bấm **Create repository**.
+Nhánh `main` = mã nguồn. Nhánh `gh-pages` = bản build đang được phục vụ.
 
-### Bước 2. Đẩy mã nguồn lên
+---
 
-1. Giải nén file `smart-sượu-source.zip`…
+## CÒN 1 BƯỚC — Bật Pages (bạn làm trong 30 giây)
 
-   > Chính xác là `smart-spend-source.zip` (file đính kèm cùng tin nhắn này).
+1. Mở **https://github.com/dangnguyenhuynhhuy-collab/smart-spend/settings/pages**
+2. Mục **Build and deployment** → **Source**: chọn **Deploy from a branch**
+3. **Branch**: chọn `gh-pages`, thư mục: `/ (root)`
+4. Bấm **Save**
 
-2. Mở trang repo vừa tạo → bấm nút **uploading your files** (khu vực kéo thả).
-3. **Kéo thả toàn bộ thư mục vừa giải nén** (chứa `src/`, `server/`, `scripts/`,
-   `public/`, `supabase/`, `.github/`, `index.html`, `package.json`…) vào đó.
-4. Chờ upload xong → bấm **Commit changes**.
+Đợi khoảng 1–2 phút rồi mở
+👉 **https://dangnguyenhuynhhuy-collab.github.io/smart-spend/**
 
-> ⚠ Trình duyệt web đôi khi bỏ sót thư mục bắt đầu bằng dấu chấm (như `.github/`).
-> Nếu vậy làm tiếp Bước 2b.
+> Lần đầu GitHub có thể báo 404 trong vài giây — chờ thêm một lát, tải lại trang.
 
-### Bước 2b. (Nếu thiếu thư mục `.github`) — tạo file workflow bằng tay
+---
 
-1. Trong repo bấm **Add file → Create new file**.
-2. Gõ đường dẫn: `.github/workflows/deploy.yml`
-3. Dán toàn bộ nội dung sau vào:
+## Deploy lại sau này (khi có code mới)
+
+### Cách A — dùng GitHub Actions (khuyến nghị, tự động)
+
+Nhánh `main` đã có sẵn file `.github/workflows/deploy.yml`: mỗi lần push vào
+`main` nó sẽ build và deploy tự động.
+
+> **Lưu ý:** file workflow này **chưa** được đẩy lên repo, vì GitHub App đang
+> kết nối chưa có quyền `workflows: write` (GitHub chặn ghi file trong
+> `.github/workflows/` với quyền hiện tại — lỗi 403).
+>
+> Muốn dùng Actions thì làm 1 trong 2 việc:
+>
+> 1. **Cấp quyền cho GitHub App**: vào trang cấu hình GitHub App đang kết nối →
+>    **Permissions → Repository permissions → Workflows → Read and write** →
+>    Save → cấp lại (re-authorize) → báo tôi, tôi push file workflow lên.
+> 2. **Tự tạo bằng tay**: vào repo → **Add file → Create new file** →
+>    đường dẫn `.github/workflows/deploy.yml` → dán nội dung bên dưới → Commit.
+
+<details>
+<summary><b>Nội dung file <code>.github/workflows/deploy.yml</code></b></summary>
 
 ```yaml
 ---
@@ -99,95 +115,62 @@ jobs:
         uses: actions/deploy-pages@v4
 ```
 
-4. Bấm **Commit changes**.
+</details>
 
-### Bước 3. Bật Pages
+Sau khi có workflow và bật **Settings → Pages → Source: GitHub Actions**,
+mỗi lần push `main` sẽ tự deploy.
 
-1. Trong repo → tab **Settings** → menu trái **Pages**.
-2. Mục **Build and deployment** → **Source**: chọn **GitHub Actions**.
-3. Bấm **Save**.
+### Cách B — build rồi đẩy thẳng lên nhánh `gh-pages`
 
-### Bước 4. Chờ deploy
+Dùng khi không bật được Actions:
 
-1. Vào tab **Actions** → workflow **Deploy len GitHub Pages** đang chạy (khoảng 2–3 phút).
-2. Xanh là xong. Link sẽ hiện ở cuối trang workflow:
-   `https://<tên-bạn>.github.io/smart-spend/`
+```bash
+npm install
+npm run build
+# copy toàn bộ nội dung thư mục dist/ lên nhánh gh-pages, rồi push
+git checkout gh-pages
+rm -rf * && cp -r ../dist/* .
+git add -A && git commit -m "Deploy Pages" && git push
+```
 
-### Bước 5. (Tuỳ chọn) Bật Supabase trên Pages
+> Nhớ giữ file `.nojekyll` ở thư mục gốc (có trong `dist/`).
 
-Vào **Settings → Secrets and variables → Actions → New repository secret**, tạo 2 secret:
+---
+
+## Bật Supabase trên Pages (đăng nhập được ở mọi máy)
+
+Vào **Settings → Secrets and variables → Actions → New repository secret**, tạo:
 
 | Name | Value |
 | --- | --- |
 | `VITE_SUPABASE_URL` | https://xxxx.supabase.co |
 | `VITE_SUPABASE_ANON_KEY` | eyJhbGciOiJIUzI1NiIs... (anon public) |
 
-Xong thì vào tab **Actions** bấm **Run workflow** để build lại — dữ liệu sẽ lưu
-trên Supabase và đăng nhập được ở mọi máy.
+Rồi build lại (Cách A: **Actions → Run workflow**; Cách B: build & push lại).
+
+Chi tiết dựng Supabase: xem `supabase/CAU-HUONG.md`.
 
 ---
 
-## CÁCH 2 — Để tôi làm hết (cần 1 token)
+## Xử lý lỗi
 
-Nếu bạn muốn tôi tự tạo repo, push code và bật Pages thì cần **Personal Access Token
-(classic)**:
-
-1. Vào **https://github.com/settings/tokens/new**
-2. **Note**: `smart-spend-deploy`
-3. **Expiration**: 30 days (hoặc 90).
-4. **Scopes** → tick:
-   - `repo` (full control of private repositories — cần cho push)
-   - `workflow` (để workflow Actions chạy được)
-5. Bấm **Generate token** → copy chuỗi `ghp_...`.
-6. Gửi tôi chuỗi đó trong tin nhắn.
-
-Tôi sẽ tạo repo `smart-spend` (public), push toàn bộ mã nguồn, bật Pages và
-báo lại link cố định. **Không cần gửi `service_role` key** của Supabase.
-
-> Token này chỉ dùng để push code. Bạn có thể thu hồi (revoke) ngay sau khi
-> deploy xong trong Settings → Developer settings → Personal access tokens.
-
----
-
-## GHI CHÚ QUAN TRỌNG
-
-### Repo nên để **Public**
-
-GitHub Pages **miễn phí** với repo công khai, mọi tài khoản đều dùng được.
-Repo **riêng tư** thì Pages chỉ hoạt động với tài khoản **GitHub Pro / Team**.
-Mã nguồn của Smart Spend không chứa bí mật nào (khoá anon key của Supabase để
-trong *Secrets* của repo, không commit lên code), nên để public là an toàn.
-
-### Không dùng nhánh `gh-pages` thủ công
-
-Workflow `.github/workflows/deploy.yml` đã lo phần build + deploy. Chỉ cần
-push vào nhánh `main`, không cần `git add dist`.
-
-### Nếu workflow báo lỗi
-
-| Lỗi | Cách sửa |
+| Triệu chứng | Cách sửa |
 | --- | --- |
-| `Get Pages site failed` / `Pages not enabled` | Vào Settings → Pages → Source → **GitHub Actions** → Save, rồi chạy lại workflow |
-| `npm ci` lỗi | Xóa `package-lock.json` khỏi repo, push lại (GitHub sẽ tự dùng `npm install`) |
+| 404 ngay sau khi bật Pages | Chờ 1–2 phút, tải lại trang (không phải lỗi thật) |
 | Trang trắng, console báo 404 asset | Kiểm tra `vite.config.ts` còn dòng `base: './'` |
-| Service worker báo lỗi | Bấm Ctrl+Shift+R (xóa cache) rồi tải lại |
-| Trang mở được nhưng trắng | Thêm file `.nojekyll` rỗng ở thư mục gốc repo |
-
-### Link preview hiện tại vẫn chạy song song
-
-`https://9f5zok8i9vh66.space.mcode.io` — dùng trong lúc bạn setup Pages.
-Lưu ý mỗi lần deploy lại trên nền tảng preview sẽ sinh URL mới, nên **link GitHub
-Pages mới là link dùng lâu dài**.
+| Trang mở được nhưng trắng | Thiếu file `.nojekyll` rỗng ở thư mục gốc nhánh `gh-pages` |
+| Service worker báo lỗi / bản cũ | Ctrl+Shift+R (xoá cache) rồi tải lại |
+| `Get Pages site failed` | Settings → Pages → Source đang chưa chọn đúng `gh-pages` / root |
+| Push file trong `.github/workflows/` báo 403 | GitHub App chưa có quyền `workflows: write` — xem Cách A |
+| Build Actions lỗi `npm ci` | Xoá `package-lock.json`, push lại (GitHub tự dùng `npm install`) |
 
 ---
 
-## SAU KHI DEPLOY XONG
+## SAU KHI DEPLOY XONG — kiểm tra nhanh
 
-Kiểm tra nhanh trên link của bạn:
-
-1. Mở link → thấy màn hình đăng nhập → đăng ký tài khoản → vào được app.
-2. Cài đặt → Dữ liệu → **Tải file .xlsx** → file mở được bằng Excel.
+1. Mở link → thấy màn hình đăng nhập → **Đăng ký** tài khoản → vào được app.
+2. Cài đặt → Dữ liệu → **Tải file .xlsx** → file mở được bằng Excel (4 sheet).
 3. Trên điện thoại (Chrome/Samsung Internet) → menu → **Cài ứng dụng** → app có
    biểu tượng trên màn hình chính, mở toàn màn hình.
-4. Dự trù → cuộn xuống → nút **Xoá** ở hàng chi tiêu cố định bấm được (không bị
-   nút nổi che).
+4. Dự trù → cuộn xuống → nút **Xoá** ở hàng chi tiêu cố định bấm được
+   (không bị nút nổi che).

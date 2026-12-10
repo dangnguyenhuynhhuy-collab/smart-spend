@@ -3,10 +3,15 @@
 Ứng dụng web lập dự trù ngân sách theo tháng, gợi ý phân bổ lương, ghi nhận
 thu – chi, cảnh báo sắp vượt ngân sách và báo cáo so sánh theo quý / năm. Giao diện đáp ứng, dùng tốt trên cả điện thoại lẫn máy tính.
 
-> **Bản demo đang chạy:** https://opvxuok7s3kxd.space.mcode.io
+> **Link chính thức (dùng lâu dài):** https://dangnguyenhuynhhuy-collab.github.io/smart-spend/
+>
 > Mở link → **tự đăng ký tài khoản** bằng email → dùng ngay.
 > (bản public dùng chế độ local-first: tài khoản và dữ liệu nằm trong trình duyệt
-> của thiết bị đó; muốn đồng bộ nhiều thiết bị thì chạy `npm run server`)
+> của thiết bị đó; muốn đồng bộ nhiều thiết bị thì bật Supabase — xem
+> `supabase/CAU-HUONG.md` — hoặc chạy `npm run server`)
+>
+> Link preview tạm: https://9f5zok8i9vh66.space.mcode.io (đổi URL mỗi lần deploy,
+> nên **không** dùng làm link lâu dài).
 
 Chạy được theo **hai chế độ** với cùng một bản build:
 
