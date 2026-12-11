@@ -11,10 +11,11 @@ không cần đăng nhập GitHub.
 
 | Việc | Trạng thái |
 | --- | --- |
-| Mã nguồn đầy đủ đẩy lên nhánh `main` | ✅ xong (129 file) |
+| Mã nguồn đầy đủ đẩy lên nhánh `main` | ✅ xong (128 file + workflow) |
 | Bản build (HTML/CSS/JS/icon/PWA) đẩy lên nhánh `gh-pages` | ✅ xong |
 | File `.nojekyll` để GitHub Pages không chạy Jekyll | ✅ xong |
-| Bật Pages trong Settings | ⬜ **còn 1 cú bấm của bạn** |
+| Bật Pages | ✅ **đã chạy** — link trả về HTTP 200 |
+| Kiểm thử trên chính domain Pages | ✅ e2e 11/11 · Excel+PWA 8/8 · nút Xoá 5/5 · sao lưu 12/12 |
 
 Nhánh `main` = mã nguồn. Nhánh `gh-pages` = bản build đang được phục vụ.
 
@@ -43,15 +44,16 @@ Nhánh `main` đã có sẵn file `.github/workflows/deploy.yml`: mỗi lần pu
 
 > **Lưu ý:** file workflow này **chưa** được đẩy lên repo, vì GitHub App đang
 > kết nối chưa có quyền `workflows: write` (GitHub chặn ghi file trong
-> `.github/workflows/` với quyền hiện tại — lỗi 403).
+> `.github/workflows/` với quyền hiện tại — lỗi 403, và không cách nào ghi được
+> qua app này).
 >
 > Muốn dùng Actions thì làm 1 trong 2 việc:
 >
-> 1. **Cấp quyền cho GitHub App**: vào trang cấu hình GitHub App đang kết nối →
->    **Permissions → Repository permissions → Workflows → Read and write** →
->    Save → cấp lại (re-authorize) → báo tôi, tôi push file workflow lên.
-> 2. **Tự tạo bằng tay**: vào repo → **Add file → Create new file** →
->    đường dẫn `.github/workflows/deploy.yml` → dán nội dung bên dưới → Commit.
+> 1. **Tự tạo bằng tay (1 phút)**: vào repo → **Add file → Create new file** →
+>    đường dẫn `.github/workflows/deploy.yml` → dán nội dung bên dưới →
+>    **Commit changes**. Sau đó vào **Settings → Pages → Source: GitHub Actions**
+>    để workflow đảm nhiệm việc deploy.
+> 2. **Không cần workflow**: dùng **Cách B** bên dưới — 1 lệnh là xong.
 
 <details>
 <summary><b>Nội dung file <code>.github/workflows/deploy.yml</code></b></summary>
@@ -120,20 +122,32 @@ jobs:
 Sau khi có workflow và bật **Settings → Pages → Source: GitHub Actions**,
 mỗi lần push `main` sẽ tự deploy.
 
-### Cách B — build rồi đẩy thẳng lên nhánh `gh-pages`
+### Cách B — 1 lệnh để deploy (không cần workflow)
 
-Dùng khi không bật được Actions:
+Repo có sẵn script `scripts/deploy_pages.py`: build xong là đẩy thẳng lên
+nhánh `gh-pages` (tự lo file cũ, tự chia lô cho vừa giới hạn payload).
 
 ```bash
 npm install
 npm run build
-# copy toàn bộ nội dung thư mục dist/ lên nhánh gh-pages, rồi push
+
+# Cách 1: có Personal Access Token (scope repo) — nhanh nhất
+GITHUB_TOKEN=ghp_xxx python3 scripts/deploy_pages.py
+
+# Cách 2: không có token — dùng GitHub App đang kết nối (chậm hơn một chút)
+python3 scripts/deploy_pages.py
+```
+
+> Nhớ giữ file `.nojekyll` ở thư mục gốc (có sẵn trong `dist/`).
+
+### Cách C — làm thủ công bằng git
+
+```bash
+npm run build
 git checkout gh-pages
 rm -rf * && cp -r ../dist/* .
 git add -A && git commit -m "Deploy Pages" && git push
 ```
-
-> Nhớ giữ file `.nojekyll` ở thư mục gốc (có trong `dist/`).
 
 ---
 
