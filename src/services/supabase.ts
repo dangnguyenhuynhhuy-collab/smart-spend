@@ -258,18 +258,32 @@ export async function supabaseCurrentUser(): Promise<AuthUser | null> {
   }
 }
 
+/**
+ * Chuẩn hoá thông tin người dùng.
+ *
+ * Lưu ý: hai endpoint trả về hai hình dạng khác nhau —
+ *   - POST /auth/v1/token  -> { access_token, user: { id, email, ... } }
+ *   - GET  /auth/v1/user   -> { id, email, ... }  (user nam o goc)
+ * Nen phai xu ly ca hai, neu khong se tuong nguoi da dang nhap.
+ */
 function toAuthUser(data: SupabaseAuthResponse): AuthUser | undefined {
-  if (!data.user?.id || !data.user.email) return undefined
-  const meta = data.user.user_metadata ?? {}
+  const raw = (data.user ?? data) as {
+    id?: string
+    email?: string
+    user_metadata?: Record<string, unknown>
+    created_at?: string
+  }
+  if (!raw?.id || !raw.email) return undefined
+  const meta = raw.user_metadata ?? {}
   const displayName =
     typeof meta.display_name === 'string' && meta.display_name
       ? meta.display_name
-      : data.user.email.split('@')[0]
+      : raw.email.split('@')[0]
   return {
-    id: data.user.id,
-    email: data.user.email.toLowerCase(),
+    id: raw.id,
+    email: raw.email.toLowerCase(),
     displayName,
-    createdAt: data.user.created_at ?? new Date().toISOString(),
+    createdAt: raw.created_at ?? new Date().toISOString(),
   }
 }
 
@@ -414,6 +428,51 @@ export async function loadSupabaseState(userId: string): Promise<FinanceState | 
   }
 }
 
+/**
+ * Khoá cột + giá trị mặc định của từng bảng.
+ *
+ * PostgREST yêu cầu khi POST một MẢNG object thì TẤT CẢ object phải có cùng
+ * tập khoá (lỗi PGRST102 "All object keys must match"). Dữ liệu mẫu có hạng mục
+ * thiếu is_savings / is_salary nên phải chuẩn hoá trước khi ghi.
+ */
+const COLUMN_DEFAULTS: Record<string, Record<string, unknown>> = {
+  categories: {
+    name: '', kind: 'expense', icon: 'FaEllipsis', color: '#64748b',
+    is_essential: false, is_discretionary: false, is_savings: false,
+    is_salary: false, is_built_in: false,
+  },
+  wallets: {
+    name: '', type: 'cash', icon: 'FaWallet', color: '#64748b',
+    opening_balance: 0, is_built_in: false,
+  },
+  budgets: {
+    month: '', category_id: '', amount: 0, note: null,
+  },
+  transactions: {
+    type: 'expense', category_id: '', wallet_id: '', amount: 0, date: '',
+    time: null, note: '', attachment_ids: [],
+  },
+  recurrings: {
+    name: '', category_id: '', wallet_id: '', amount: 0, day_of_month: 1,
+    note: null, active: true, auto_post: false,
+  },
+}
+
+/** Chuẩn hoá một lô dòng: mọi dòng có đúng cùng tập khoá */
+function normalizeRows(table: string, rows: Row[], stamp: string): Row[] {
+  const defaults = COLUMN_DEFAULTS[table]
+  if (!defaults) return rows
+  const keys = Object.keys(defaults)
+  return rows.map((row) => {
+    const out: Row = { id: row.id, user_id: row.user_id, created_at: row.created_at, synced_at: stamp }
+    for (const key of keys) {
+      const value = row[key]
+      out[key] = value === undefined ? defaults[key] : value
+    }
+    return out
+  })
+}
+
 /** Ghi trạng thái xuống Supabase (upsert rồi dọn dòng cũ) */
 export async function saveSupabaseState(userId: string, state: FinanceState): Promise<void> {
   const stamp = nextStamp()
@@ -488,7 +547,7 @@ export async function saveSupabaseState(userId: string, state: FinanceState): Pr
   }
 
   for (const table of TABLES) {
-    const data = rows[table]
+    const data = normalizeRows(table, rows[table], stamp)
     if (data.length > 0) {
       await supabaseRequest(`${REST}/${table}`, {
         method: 'POST',
