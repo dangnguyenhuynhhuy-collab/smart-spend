@@ -125,7 +125,12 @@ export function friendlyAuthMessage(error: unknown, fallback: string): string {
     return 'Bạn chưa xác nhận email. Hãy mở hộp thư, bấm link xác nhận rồi đăng nhập lại.'
   }
   if (text.includes('over_email_send_rate_limit') || text.includes('email rate limit')) {
-    return 'Hệ thống đang giới hạn số email gửi đi. Vui lòng thử lại sau ít phút.'
+    return (
+      'Supabase giới hạn số email xác nhận gửi đi (vài email mỗi giờ). ' +
+      'Cách nhanh nhất: tắt công tắc "Confirm email" trong Supabase > Authentication > Providers > Email, ' +
+      'hoặc tạo tài khoản trực tiếp tại Supabase > Authentication > Users > Add user (tick Auto Confirm User). ' +
+      'Cũng có thể thử lại sau 30 phút.'
+    )
   }
   if (text.includes('rate limit') || text.includes('too many')) {
     return 'Bạn thao tác hơi nhanh. Vui lòng thử lại sau ít giây.'
