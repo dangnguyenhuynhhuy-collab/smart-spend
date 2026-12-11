@@ -35,18 +35,43 @@ Bạn chỉ cần tạo project miễn phí và gửi lại 2 giá trị, phần
 2. Mở file `supabase/schema.sql` trong mã nguồn, **copy toàn bộ**, **dán** vào ô SQL.
 3. Bấm **Run** → phải báo thành công, không có lỗi đỏ.
 
-## BƯỚC 4 — Gửi tôi 2 giá trị
+## BƯỚC 4 — Lấy 2 giá trị và gửi tôi
 
-1. Menu trái → **Project Settings** (biểu tượng bánh răng) → **API**.
-2. Copy **Project URL** — dạng `https://xxxxxxx.supabase.co`.
-3. Copy **anon public key** — dạng `eyJhbGciOiJIUzI1NiIs...`.
-   (Đây là **anon public**, KHÔNG phải `service_role`.)
+Có 2 cách lấy, cách nào cũng được:
 
-Gửi tôi 2 giá trị đó, tôi sẽ:
+**Cách 1 — nhanh nhất:** menu trái → **Connect** → hộp thoại hiện ra hiển thị
+luôn **Project URL** và **publishable key**, bấm biểu tượng copy ở mỗi ô.
 
-- đặt vào `.env.local`
+**Cách 2:** menu trái → **Project Settings** (biểu tượng bánh răng) → **API Keys**
+→ copy **Project URL** và **publishable key**.
+
+> Lưu ý: giao diện mới **không còn** mục riêng "Settings → API"; khoá nằm ở
+> **Settings → API Keys**, và khoá cũ (legacy) nằm ở mục **Legacy API Keys**.
+
+Gửi tôi đúng 2 dòng:
+
+```
+https://xxxxxxx.supabase.co
+sb_publishable_xxxxxxxxxxxx
+```
+
+### Khoá nào là khoá nào?
+
+| Tên hiển thị | Dạng giá trị | Dùng được không |
+| --- | --- | --- |
+| **publishable key** | `sb_publishable_...` | ✅ dùng cái này |
+| **anon public** (legacy) | `eyJhbGciOiJIUzI1NiIs...` | ✅ cũng dùng được |
+| **secret key** / **service_role** | `sb_secret_...` / `eyJ...role=service_role` | ❌ **TUYỆT ĐỐI KHÔNG gửi** |
+
+Ứng dụng nhận cả khoá mới lẫn khoá cũ — bạn có khoá nào gửi khoá đó.
+
+---
+
+## Sau khi bạn gửi, tôi làm gì
+
+- đặt vào Secrets của repo GitHub (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`),
 - build lại và deploy → bản live sẽ lưu dữ liệu trên Supabase,
-  đăng nhập được ở mọi máy, không cần file sao lưu nữa.
+- đăng nhập được ở mọi máy, không cần file sao lưu nữa.
 
 ---
 
@@ -54,11 +79,11 @@ Gửi tôi 2 giá trị đó, tôi sẽ:
 
 | Mã | Mức độ | Dùng ở đâu |
 | --- | --- | --- |
-| `anon public` key | **An toàn** để đưa vào trình duyệt | App dùng key này |
-| `service_role` key | **TUYỆT ĐỐI KHÔNG** gửi cho tôi, không đưa vào web | Chỉ dùng ở server |
+| `publishable` / `anon public` | **An toàn** để đưa vào trình duyệt | App dùng khoá này |
+| `secret` / `service_role` | **TUYỆT ĐỐI KHÔNG** gửi cho tôi, không đưa vào web | Chỉ dùng ở server |
 
 Mọi bảng đều bật Row Level Security: người dùng chỉ đọc/ghi được dòng có
-`user_id = auth.uid()`, tức là dữ liệu của chính họ — dù chung anon key thì
+`user_id = auth.uid()`, tức là dữ liệu của chính họ — dù chung khoá công khai thì
 cũng không thấy dữ liệu của nhau.
 
 ## Nếu muốn tự làm luôn (không cần gửi tôi)
@@ -68,7 +93,7 @@ Tạo file `.env.local` ở thư mục gốc dự án:
 ```bash
 cat > .env.local <<'EOF'
 VITE_SUPABASE_URL=https://xxxxxxx.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIs...
+VITE_SUPABASE_ANON_KEY=sb_publishable_xxxxxxxxxxxx
 EOF
 
 npm run build

@@ -4,10 +4,12 @@
 --  Cách dùng:
 --    1. Vào Supabase Dashboard → SQL Editor → New query
 --    2. Dán toàn bộ file này rồi bấm Run
---    3. Lấy Project URL + anon key ở Settings → API
+--    3. Lấy Project URL + publishable key: menu trái → Connect (hoặc
+--       Project Settings → API Keys). Khoá mới là sb_publishable_...,
+--       khoá anon cũ (eyJ...) vẫn dùng được.
 --    4. Tạo file .env.local ở thư mục gốc dự án:
 --         VITE_SUPABASE_URL=https://xxxx.supabase.co
---         VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
+--         VITE_SUPABASE_ANON_KEY=sb_publishable_...
 --    5. npm run build   (Vite tự đọc .env.local)
 --    6. Nạp trang / đăng ký tài khoản → dữ liệu lưu trên Supabase, đồng bộ
 --       được giữa mọi thiết bị.

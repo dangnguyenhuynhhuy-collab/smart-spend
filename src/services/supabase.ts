@@ -12,6 +12,11 @@ import type { Budget, Category, FinanceState, RecurringTemplate, Transaction, Wa
  *      VITE_SUPABASE_URL=https://xxxx.supabase.co
  *      VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
  *
+ *  Supabase đã đổi tên khoá: khoá mới là `sb_publishable_...`, khoá cũ (anon)
+ *  vẫn dùng được và là chuỗi `eyJ...`. Ứng dụng nhận cả hai dạng — dán giá
+ *  trị nào bạn có cũng được. Có thể đặt tên biến là `VITE_SUPABASE_ANON_KEY`
+ *  hoặc `VITE_SUPABASE_PUBLISHABLE_KEY`.
+ *
  *  • Đăng ký / đăng nhập: Supabase Auth (GoTrue)
  *  • Dữ liệu: các bảng riêng theo `user_id`, bảo mật bằng Row Level Security
  *  • Mỗi tài khoản một bộ dữ liệu riêng, không lẫn lộn tiền của nhau
@@ -20,7 +25,9 @@ import type { Budget, Category, FinanceState, RecurringTemplate, Transaction, Wa
  */
 
 const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+// Chấp nhận cả khoá mới (sb_publishable_...) lẫn khoá anon cũ (eyJ...)
+const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ??
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) as string | undefined
 
 /** Gốc API của project (không có dấu gạch chéo cuối) */
 export const SUPABASE_URL = (envUrl ?? '').replace(/\/$/, '')
