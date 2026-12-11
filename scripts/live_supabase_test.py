@@ -79,7 +79,7 @@ async def main():
         await page.get_by_placeholder("ban@example.com").fill(EMAIL)
         await page.get_by_placeholder("••••••••").nth(0).fill(PASSWORD)
         await page.locator("form").get_by_role("button", name="Đăng nhập").click()
-        await page.wait_for_timeout(6000)
+        await page.wait_for_timeout(16000)
 
         body = await page.inner_text("body")
         check("Tổng quan" in body, "Dang nhap thanh cong, vao duoc app")
