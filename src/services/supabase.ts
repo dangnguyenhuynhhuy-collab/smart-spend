@@ -109,20 +109,71 @@ export interface SupabaseAuthResponse {
   msg?: string
 }
 
+/**
+ * Dịch lỗi của Supabase (GoTrue) sang thông báo tiếng Việt dễ hiểu.
+ * Lỗi gốc vẫn được log lại để còn tra cứu được.
+ */
+export function friendlyAuthMessage(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '')
+  const text = raw.toLowerCase()
+  if (!text) return fallback
+
+  if (text.includes('already registered') || text.includes('already been registered')) {
+    return 'Email này đã được đăng ký. Hãy đăng nhập thay vì đăng ký mới.'
+  }
+  if (text.includes('email not confirmed')) {
+    return 'Bạn chưa xác nhận email. Hãy mở hộp thư, bấm link xác nhận rồi đăng nhập lại.'
+  }
+  if (text.includes('over_email_send_rate_limit') || text.includes('email rate limit')) {
+    return 'Hệ thống đang giới hạn số email gửi đi. Vui lòng thử lại sau ít phút.'
+  }
+  if (text.includes('rate limit') || text.includes('too many')) {
+    return 'Bạn thao tác hơi nhanh. Vui lòng thử lại sau ít giây.'
+  }
+  if (text.includes('at least') && text.includes('character')) {
+    return 'Mật khẩu phải có ít nhất 8 ký tự.'
+  }
+  if (text.includes('invalid login credentials')) {
+    return 'Email hoặc mật khẩu không đúng.'
+  }
+  if (text.includes('email address') && text.includes('invalid')) {
+    return 'Email không hợp lệ. Hãy kiểm tra lại địa chỉ.'
+  }
+  if (text.includes('failed to send') || text.includes('smtp')) {
+    return 'Không gửi được email xác nhận. Bạn vẫn có thể thử đăng nhập lại sau.'
+  }
+  if (text.includes('user not found')) {
+    return 'Không tìm thấy tài khoản này. Hãy đăng ký trước.'
+  }
+  if (text.includes('403') || text.includes('401')) {
+    return 'Email hoặc mật khẩu không đúng.'
+  }
+  return fallback
+}
+
 /** Đăng ký tài khoản mới trên Supabase */
 export async function supabaseRegister(
   email: string,
   password: string,
   displayName: string,
 ): Promise<{ ok: boolean; message: string; user?: AuthUser }> {
-  const data = await supabaseRequest<SupabaseAuthResponse>('/auth/v1/signup', {
-    method: 'POST',
-    body: JSON.stringify({
-      email,
-      password,
-      data: { display_name: displayName || email.split('@')[0] },
-    }),
-  })
+  let data: SupabaseAuthResponse
+  try {
+    data = await supabaseRequest<SupabaseAuthResponse>('/auth/v1/signup', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+        password,
+        data: { display_name: displayName || email.split('@')[0] },
+      }),
+    })
+  } catch (error) {
+    console.warn('[SmartSpend] Đăng ký Supabase lỗi:', error)
+    return {
+      ok: false,
+      message: friendlyAuthMessage(error, 'Không tạo được tài khoản. Vui lòng thử lại.'),
+    }
+  }
 
   if (!data.access_token) {
     return {
@@ -156,8 +207,12 @@ export async function supabaseLogin(
 
     setSupabaseToken(data.access_token)
     return { ok: true, message: 'Đăng nhập thành công.', user: toAuthUser(data) }
-  } catch {
-    return { ok: false, message: 'Email hoặc mật khẩu không đúng.' }
+  } catch (error) {
+    console.warn('[SmartSpend] Đăng nhập Supabase lỗi:', error)
+    return {
+      ok: false,
+      message: friendlyAuthMessage(error, 'Email hoặc mật khẩu không đúng.'),
+    }
   }
 }
 
@@ -506,11 +561,19 @@ export function createSupabaseStorage(): StateStorage {
 
   return {
     getItem: async () => {
-      const user = await supabaseCurrentUser()
-      if (!user) return null
-      const state = await loadSupabaseState(user.id)
-      if (!state) return null
-      return JSON.stringify({ state, version: 1 })
+      // Luôn trả về giá trị hợp lệ: nếu Supabase lỗi (mất mạng, token hết hạn,
+      // bảng chưa tạo...) thì coi như chưa có dữ liệu. Nếu để lỗi ném ra,
+      // quá trình hydrate của zustand sẽ treo và app kẹt ở màn hình tải.
+      try {
+        const user = await supabaseCurrentUser()
+        if (!user) return null
+        const state = await loadSupabaseState(user.id)
+        if (!state) return null
+        return JSON.stringify({ state, version: 1 })
+      } catch (error) {
+        console.warn('[SmartSpend] Không đọc được dữ liệu từ Supabase:', error)
+        return null
+      }
     },
     setItem: async (_name, value) => {
       schedule(value)

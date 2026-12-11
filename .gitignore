@@ -8,3 +8,4 @@ dist-ssr
 
 # Database runtime cua server
 server/data/
+.env.local
