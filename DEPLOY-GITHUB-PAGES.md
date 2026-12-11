@@ -11,13 +11,24 @@ không cần đăng nhập GitHub.
 
 | Việc | Trạng thái |
 | --- | --- |
-| Mã nguồn đầy đủ đẩy lên nhánh `main` | ✅ xong (128 file + workflow) |
+| Mã nguồn đầy đủ đẩy lên nhánh `main` | ✅ xong (129 file + workflow) |
 | Bản build (HTML/CSS/JS/icon/PWA) đẩy lên nhánh `gh-pages` | ✅ xong |
 | File `.nojekyll` để GitHub Pages không chạy Jekyll | ✅ xong |
 | Bật Pages | ✅ **đã chạy** — link trả về HTTP 200 |
+| Kết nối Supabase (đăng nhập đồng bộ nhiều máy) | ✅ **đã bật** — kiểm chứng 10/10 trên domain thật |
 | Kiểm thử trên chính domain Pages | ✅ e2e 11/11 · Excel+PWA 8/8 · nút Xoá 5/5 · sao lưu 12/12 |
 
 Nhánh `main` = mã nguồn. Nhánh `gh-pages` = bản build đang được phục vụ.
+
+> Bản live đã nhúng sẵn **Supabase** (Project URL + publishable key). Mỗi lần
+> build lại **phải** khai báo 2 biến môi trường này, nếu không bản mới sẽ quay
+> về chế độ local-first:
+>
+> ```bash
+> VITE_SUPABASE_URL=https://vciyfugujvntudyhyzlr.supabase.co \
+> VITE_SUPABASE_ANON_KEY=sb_publishable_... \
+> npm run build
+> ```
 
 ---
 

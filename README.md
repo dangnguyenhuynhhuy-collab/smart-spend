@@ -6,9 +6,11 @@ thu – chi, cảnh báo sắp vượt ngân sách và báo cáo so sánh theo q
 > **Link chính thức (dùng lâu dài):** https://dangnguyenhuynhhuy-collab.github.io/smart-spend/
 >
 > Mở link → **tự đăng ký tài khoản** bằng email → dùng ngay.
-> (bản public dùng chế độ local-first: tài khoản và dữ liệu nằm trong trình duyệt
-> của thiết bị đó; muốn đồng bộ nhiều thiết bị thì bật Supabase — xem
-> `supabase/CAU-HUONG.md` — hoặc chạy `npm run server`)
+>
+> **Bản live đang chạy ở chế độ Supabase**: dữ liệu lưu trên cloud, đăng nhập ở
+> máy này thì máy khác thấy y hệt, không sợ xoá cache trình duyệt mất dữ liệu.
+> (Muốn chạy 100% cục bộ thì bỏ trống biến môi trường Supabase khi build —
+> xem `supabase/CAU-HUONG.md`.)
 >
 > Link preview tạm: https://9f5zok8i9vh66.space.mcode.io (đổi URL mỗi lần deploy,
 > nên **không** dùng làm link lâu dài).
