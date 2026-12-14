@@ -1,7 +1,7 @@
 import { currentMonth } from '@/lib/date'
-import { buildSeedPlan } from '@/services/seed'
+import { buildEmptyState, buildSeedPlan } from '@/services/seed'
 import { clearAttachments } from '@/services/attachmentStore'
-import { isCloudLoadFailed } from '@/services/supabase'
+import { SUPABASE_ENABLED, isCloudLoadFailed } from '@/services/supabase'
 import { useAppStore, whenHydrated } from './useAppStore'
 
 /**
@@ -11,7 +11,7 @@ import { useAppStore, whenHydrated } from './useAppStore'
  *  Nếu chưa có dữ liệu trong LocalStorage → nạp dữ liệu mẫu 12 tháng kèm ảnh
  *  hoá đơn mẫu (lưu trong IndexedDB).
  */
-export async function bootstrapApp(): Promise<void> {
+export async function bootstrapApp(options: { sample?: boolean } = {}): Promise<void> {
   // Chờ dữ liệu đã hydrate từ storage (đặc biệt quan trọng ở chế độ API)
   await whenHydrated()
 
@@ -29,9 +29,22 @@ export async function bootstrapApp(): Promise<void> {
     return
   }
 
-  const plan = buildSeedPlan(currentMonth())
-  useAppStore.getState().replaceState(plan.state)
+  // Chế độ cloud (Supabase): tài khoản mới bắt đầu TRỐNG để người dùng tự nhập.
+  // Chế độ cục bộ (bản demo) vẫn nạp 12 tháng dữ liệu mẫu như trước.
+  // Nút "Nạp lại dữ liệu mẫu" trong Cài đặt luôn nạp mẫu (sample: true).
+  const useSample = options.sample ?? !SUPABASE_ENABLED
+  useAppStore.getState().replaceState(useSample ? buildSeedPlan(currentMonth()).state : buildEmptyState())
   applyTheme(useAppStore.getState().settings.theme)
+}
+
+/**
+ * Xoá toàn bộ giao dịch, dự trù, chi tiêu cố định và ảnh; giữ lại hạng mục
+ * và ví mặc định (số dư 0) cùng cài đặt — để người dùng nhập lại từ đầu.
+ */
+export async function startFresh(): Promise<void> {
+  const settings = useAppStore.getState().settings
+  useAppStore.getState().replaceState(buildEmptyState(settings))
+  await clearAttachments()
 }
 
 /** Xoá sạch ảnh cũ khi người dùng reset dữ liệu */

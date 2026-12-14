@@ -22,7 +22,7 @@ import { currentMonth, monthLabel } from '@/lib/date'
 import { useInstallPrompt } from '@/lib/installPrompt'
 import { cn } from '@/lib/cn'
 import { useAppStore } from '@/store/useAppStore'
-import { bootstrapApp, purgeAttachments } from '@/store/bootstrap'
+import { bootstrapApp, purgeAttachments, startFresh } from '@/store/bootstrap'
 import { backupFileName, buildBackup, restoreBackup } from '@/services/backup'
 import { exportExcel } from '@/services/excelExport'
 import { Card, CardHeader } from '@/components/ui/Card'
@@ -186,8 +186,20 @@ export function SettingsPage({ user, onLogout, onAccountRestored }: SettingsPage
   const resetSample = async () => {
     resetToSampleData()
     await purgeAttachments()
-    await bootstrapApp()
+    await bootstrapApp({ sample: true })
     setMessage('Đã nạp lại dữ liệu mẫu 12 tháng')
+  }
+
+  /** Xoá toàn bộ giao dịch / dự trù, giữ hạng mục và ví để nhập lại từ đầu */
+  const clearAndStartFresh = async () => {
+    const ok = window.confirm(
+      'Xoá TOÀN BỘ giao dịch, dự trù, chi tiêu cố định và ảnh của tài khoản này?\n' +
+        'Hạng mục và ví được giữ lại (số dư về 0). Thao tác KHÔNG hoàn tác được ' +
+        '— nên bấm "Xuất JSON" để sao lưu trước nếu cần.',
+    )
+    if (!ok) return
+    await startFresh()
+    setMessage('Đã xoá toàn bộ dữ liệu — bạn có thể bắt đầu nhập từ đầu')
   }
 
   const expenseCategories = state.categories.filter((c) => c.kind === 'expense')
@@ -483,6 +495,9 @@ export function SettingsPage({ user, onLogout, onAccountRestored }: SettingsPage
           </Button>
           <Button variant="secondary" onClick={resetSample}>
             Nạp lại dữ liệu mẫu
+          </Button>
+          <Button variant="outline" onClick={() => void clearAndStartFresh()} className="text-money-out">
+            Xoá toàn bộ dữ liệu, bắt đầu lại
           </Button>
           <input
             ref={fileRef}

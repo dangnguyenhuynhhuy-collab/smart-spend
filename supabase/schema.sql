@@ -21,7 +21,7 @@
 
 -- ---------------------------------------------------------------- HẠNG MỤC
 create table if not exists public.categories (
-  id                text primary key,
+  id                text not null,
   user_id           uuid not null references auth.users(id) on delete cascade,
   name              text not null,
   kind              text not null default 'expense',
@@ -33,12 +33,14 @@ create table if not exists public.categories (
   is_salary         boolean not null default false,
   is_built_in       boolean not null default false,
   created_at        timestamptz not null default now(),
-  synced_at         timestamptz not null default now()
+  synced_at         timestamptz not null default now(),
+  -- Khoa chinh theo (user_id, id): id mac dinh (cat_food, wal_cash...) giong nhau o moi tai khoan
+  primary key (user_id, id)
 );
 
 -- --------------------------------------------------------------------- VÍ
 create table if not exists public.wallets (
-  id                text primary key,
+  id                text not null,
   user_id           uuid not null references auth.users(id) on delete cascade,
   name              text not null,
   type              text not null default 'cash',
@@ -47,12 +49,14 @@ create table if not exists public.wallets (
   opening_balance   numeric not null default 0,
   is_built_in       boolean not null default false,
   created_at        timestamptz not null default now(),
-  synced_at         timestamptz not null default now()
+  synced_at         timestamptz not null default now(),
+  -- Khoa chinh theo (user_id, id): id mac dinh (cat_food, wal_cash...) giong nhau o moi tai khoan
+  primary key (user_id, id)
 );
 
 -- ------------------------------------------------------------------ DỰ TRÙ
 create table if not exists public.budgets (
-  id                text primary key,
+  id                text not null,
   user_id           uuid not null references auth.users(id) on delete cascade,
   month             text not null,
   category_id       text not null,
@@ -60,12 +64,14 @@ create table if not exists public.budgets (
   note              text,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
-  synced_at         timestamptz not null default now()
+  synced_at         timestamptz not null default now(),
+  -- Khoa chinh theo (user_id, id): id mac dinh (cat_food, wal_cash...) giong nhau o moi tai khoan
+  primary key (user_id, id)
 );
 
 -- --------------------------------------------------------------- GIAO DỊCH
 create table if not exists public.transactions (
-  id                text primary key,
+  id                text not null,
   user_id           uuid not null references auth.users(id) on delete cascade,
   type              text not null default 'expense',
   category_id       text not null,
@@ -76,12 +82,14 @@ create table if not exists public.transactions (
   note              text not null default '',
   attachment_ids    jsonb not null default '[]'::jsonb,
   created_at        timestamptz not null default now(),
-  synced_at         timestamptz not null default now()
+  synced_at         timestamptz not null default now(),
+  -- Khoa chinh theo (user_id, id): id mac dinh (cat_food, wal_cash...) giong nhau o moi tai khoan
+  primary key (user_id, id)
 );
 
 -- -------------------------------------------------- CHI TIÊU CỐ ĐỊNH HÀNG THÁNG
 create table if not exists public.recurrings (
-  id                text primary key,
+  id                text not null,
   user_id           uuid not null references auth.users(id) on delete cascade,
   name              text not null,
   category_id       text not null,
@@ -92,7 +100,9 @@ create table if not exists public.recurrings (
   active            boolean not null default true,
   auto_post         boolean not null default false,
   created_at        timestamptz not null default now(),
-  synced_at         timestamptz not null default now()
+  synced_at         timestamptz not null default now(),
+  -- Khoa chinh theo (user_id, id): id mac dinh (cat_food, wal_cash...) giong nhau o moi tai khoan
+  primary key (user_id, id)
 );
 
 -- ---------------------------------------------------------------- CÀI ĐẶT
@@ -150,3 +160,17 @@ grant select, insert, update, delete on public.budgets      to authenticated;
 grant select, insert, update, delete on public.transactions to authenticated;
 grant select, insert, update, delete on public.recurrings   to authenticated;
 grant select, insert, update, delete on public.settings     to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- NANG CAP project da tao bang theo ban cu (khoa chinh chi co `id`):
+-- Ban cu khien tai khoan thu hai tro di KHONG luu duoc (trung id cat_food,
+-- wal_cash... voi tai khoan dau tien -> RLS chan). Chay 1 lan:
+--
+-- begin;
+-- alter table public.categories   drop constraint categories_pkey,   add primary key (user_id, id);
+-- alter table public.wallets      drop constraint wallets_pkey,      add primary key (user_id, id);
+-- alter table public.budgets      drop constraint budgets_pkey,      add primary key (user_id, id);
+-- alter table public.transactions drop constraint transactions_pkey, add primary key (user_id, id);
+-- alter table public.recurrings   drop constraint recurrings_pkey,   add primary key (user_id, id);
+-- commit;
+-- (Da chay tren project vciyfugujvntudyhyzlr ngay 2026-12-15.)

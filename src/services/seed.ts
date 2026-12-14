@@ -302,3 +302,31 @@ export function buildSeedPlan(endMonth: MonthKey): SeedPlan {
 
   return { state }
 }
+
+/**
+ * Dữ liệu TRỐNG cho tài khoản mới (chế độ cloud): chỉ có hạng mục và ví mặc
+ * định với số dư đầu kỳ = 0, không có giao dịch / dự trù / chi tiêu cố định
+ * mẫu — người dùng tự nhập từ đầu.
+ */
+export function buildEmptyState(settings?: FinanceState['settings']): FinanceState {
+  return {
+    version: 1,
+    categories: BUILT_IN_CATEGORIES.map((c) => ({ ...c })),
+    wallets: BUILT_IN_WALLETS.map((w) => ({ ...w, openingBalance: 0 })),
+    budgets: [],
+    transactions: [],
+    recurrings: [],
+    attachments: [],
+    settings: settings ?? {
+      currency: 'VND',
+      warnThreshold: 0.8,
+      overThreshold: 1,
+      defaultSavingsRate: 0.1,
+      essentialRate: 0.3,
+      showRuleHints: true,
+      theme: 'light',
+      decimals: 0,
+    },
+    seeded: true,
+  }
+}
