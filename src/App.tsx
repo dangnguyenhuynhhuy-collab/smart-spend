@@ -18,6 +18,8 @@ import { useAppStore, activateUserScope } from '@/store/useAppStore'
 import { applyTheme, bootstrapApp } from '@/store/bootstrap'
 import { logout as logoutService, restoreSession } from '@/services/auth'
 import { setAttachmentScope } from '@/services/attachmentStore'
+import { SUPABASE_ENABLED } from '@/services/supabase'
+import { SyncIndicator } from '@/components/layout/SyncIndicator'
 
 export default function App() {
   const [ready, setReady] = useState(false)
@@ -194,6 +196,9 @@ export default function App() {
           />
         )}
       </AppShell>
+
+      {/* Trạng thái lưu lên cloud (Supabase) */}
+      {SUPABASE_ENABLED ? <SyncIndicator onRelogin={() => void handleLogout()} /> : null}
 
       {/* Nút thêm giao dịch trên desktop */}
       <button

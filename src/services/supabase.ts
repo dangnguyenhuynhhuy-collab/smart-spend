@@ -1,6 +1,7 @@
 import type { StateStorage } from 'zustand/middleware'
 import type { AuthUser } from '@/domain/auth'
 import type { Budget, Category, FinanceState, RecurringTemplate, Transaction, Wallet } from '@/types'
+import { setSyncState } from './syncStatus'
 
 /**
  * ============================================================================
@@ -38,29 +39,121 @@ export const SUPABASE_ENABLED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
 
 /** Key lưu token phiên Supabase */
 const TOKEN_KEY = 'smart-spend:supabase:token:v1'
+/** Refresh token: dùng để tự gia hạn phiên khi access token (≈1 giờ) hết hạn */
+const REFRESH_KEY = 'smart-spend:supabase:refresh:v1'
+/** Thời điểm access token hết hạn (giây, epoch) */
+const EXPIRES_KEY = 'smart-spend:supabase:expires:v1'
 
-export function getSupabaseToken(): string {
+function lsGet(key: string): string {
   try {
-    return localStorage.getItem(TOKEN_KEY) ?? ''
+    return localStorage.getItem(key) ?? ''
   } catch {
     return ''
   }
 }
 
-export function setSupabaseToken(token: string): void {
+function lsSet(key: string, value: string): void {
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token)
-    else localStorage.removeItem(TOKEN_KEY)
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
   } catch {
     /* bỏ qua */
   }
 }
 
+export function getSupabaseToken(): string {
+  return lsGet(TOKEN_KEY)
+}
+
+export function setSupabaseToken(token: string): void {
+  lsSet(TOKEN_KEY, token)
+}
+
 export function clearSupabaseToken(): void {
+  lsSet(TOKEN_KEY, '')
+  lsSet(REFRESH_KEY, '')
+  lsSet(EXPIRES_KEY, '')
+}
+
+/** Lưu đủ bộ phiên (access + refresh + hạn dùng) từ phản hồi của GoTrue */
+function saveSession(data: SupabaseAuthResponse): void {
+  if (!data.access_token) return
+  setSupabaseToken(data.access_token)
+  if (data.refresh_token) lsSet(REFRESH_KEY, data.refresh_token)
+  const expiresAt =
+    data.expires_at ?? (data.expires_in ? Math.floor(Date.now() / 1000) + data.expires_in : 0)
+  lsSet(EXPIRES_KEY, expiresAt ? String(expiresAt) : '')
+}
+
+/** Lỗi: phiên hết hạn và không gia hạn được (cần đăng nhập lại) */
+export class SupabaseAuthExpiredError extends Error {
+  constructor() {
+    super('Phiên đăng nhập đã hết hạn')
+    this.name = 'SupabaseAuthExpiredError'
+  }
+}
+
+/** Đọc user id (claim `sub`) trong access token — không cần gọi mạng */
+export function supabaseTokenUserId(): string | null {
+  const token = getSupabaseToken()
+  const part = token.split('.')[1]
+  if (!part) return null
   try {
-    localStorage.removeItem(TOKEN_KEY)
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'))
+    const payload = JSON.parse(json) as { sub?: unknown }
+    return typeof payload.sub === 'string' ? payload.sub : null
   } catch {
-    /* bỏ qua */
+    return null
+  }
+}
+
+let refreshing: Promise<boolean> | null = null
+
+/**
+ * Gia hạn phiên bằng refresh token. Gọi đồng thời nhiều lần thì chỉ gửi 1
+ * request (refresh token của Supabase chỉ dùng được một lần).
+ * @returns true nếu gia hạn thành công
+ */
+export function refreshSupabaseSession(): Promise<boolean> {
+  if (refreshing) return refreshing
+  const refreshToken = lsGet(REFRESH_KEY)
+  if (!refreshToken) return Promise.resolve(false)
+
+  refreshing = (async () => {
+    try {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      })
+      if (!response.ok) {
+        // 400/401: refresh token không còn dùng được -> phải đăng nhập lại
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+          lsSet(REFRESH_KEY, '')
+          return false
+        }
+        throw new Error(`HTTP ${response.status}`)
+      }
+      const data = (await response.json()) as SupabaseAuthResponse
+      if (!data.access_token) return false
+      saveSession(data)
+      return true
+    } finally {
+      refreshing = null
+    }
+  })()
+  return refreshing
+}
+
+/** Gia hạn trước nếu token sắp hết hạn (còn dưới 60 giây) */
+async function ensureFreshToken(): Promise<void> {
+  const expiresAt = Number(lsGet(EXPIRES_KEY))
+  if (!expiresAt || !lsGet(REFRESH_KEY)) return
+  if (expiresAt - 60 > Date.now() / 1000) return
+  try {
+    await refreshSupabaseSession()
+  } catch {
+    /* mất mạng: cứ gửi request, nếu 401 sẽ thử gia hạn lại */
   }
 }
 
@@ -78,10 +171,24 @@ function supabaseHeaders(extra?: Record<string, string>): Record<string, string>
 
 /** Gọi REST API của Supabase, trả về JSON đã phân tích */
 async function supabaseRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${SUPABASE_URL}${path}`, {
-    ...options,
-    headers: supabaseHeaders(options.headers as Record<string, string> | undefined),
-  })
+  // Các endpoint đăng ký / đăng nhập không cần (và không được) gia hạn phiên
+  const isAuthEntry = path.startsWith('/auth/v1/signup') || path.startsWith('/auth/v1/token')
+  if (!isAuthEntry) await ensureFreshToken()
+
+  const send = () =>
+    fetch(`${SUPABASE_URL}${path}`, {
+      ...options,
+      headers: supabaseHeaders(options.headers as Record<string, string> | undefined),
+    })
+
+  let response = await send()
+
+  // Token hết hạn giữa chừng -> tự gia hạn rồi gửi lại đúng 1 lần
+  if (response.status === 401 && !isAuthEntry && getSupabaseToken()) {
+    const renewed = await refreshSupabaseSession()
+    if (!renewed) throw new SupabaseAuthExpiredError()
+    response = await send()
+  }
 
   if (!response.ok) {
     const text = await response.text()
@@ -104,6 +211,9 @@ async function supabaseRequest<T>(path: string, options: RequestInit = {}): Prom
 
 export interface SupabaseAuthResponse {
   access_token?: string
+  refresh_token?: string
+  expires_in?: number
+  expires_at?: number
   token_type?: string
   user?: { id: string; email?: string; created_at?: string; user_metadata?: Record<string, unknown> }
   msg?: string
@@ -187,7 +297,7 @@ export async function supabaseRegister(
     }
   }
 
-  setSupabaseToken(data.access_token)
+  saveSession(data)
   return {
     ok: true,
     message: 'Đăng ký thành công.',
@@ -210,7 +320,7 @@ export async function supabaseLogin(
       return { ok: false, message: 'Email hoặc mật khẩu không đúng.' }
     }
 
-    setSupabaseToken(data.access_token)
+    saveSession(data)
     return { ok: true, message: 'Đăng nhập thành công.', user: toAuthUser(data) }
   } catch (error) {
     console.warn('[SmartSpend] Đăng nhập Supabase lỗi:', error)
@@ -247,6 +357,7 @@ export async function supabaseSessionUser(): Promise<{
     if (!user) return { user: null, invalid: true }
     return { user, invalid: false }
   } catch (error) {
+    if (error instanceof SupabaseAuthExpiredError) return { user: null, invalid: true }
     const message = error instanceof Error ? error.message : ''
     return { user: null, invalid: message.includes('401') || message.includes('403') }
   }
@@ -575,79 +686,231 @@ export async function saveSupabaseState(userId: string, state: FinanceState): Pr
   })
 }
 
+/* ------------------------------------------------- TỰ LƯU LÊN CLOUD (STORAGE) */
+
+/**
+ * Bản sao "chưa lên cloud" lưu ngay trong máy cho từng tài khoản.
+ * Ghi đồng bộ mỗi lần dữ liệu đổi → đóng tab, mất mạng hay phiên hết hạn
+ * cũng không mất. Chỉ xoá khi đã lưu lên Supabase thành công.
+ */
+const UNSAVED_PREFIX = 'smart-spend:supabase:unsaved:'
+
+function readUnsaved(userId: string): string | null {
+  return lsGet(UNSAVED_PREFIX + userId) || null
+}
+function writeUnsaved(userId: string, value: string): void {
+  lsSet(UNSAVED_PREFIX + userId, value)
+}
+function clearUnsaved(userId: string): void {
+  lsSet(UNSAVED_PREFIX + userId, '')
+}
+
+/** Thời gian chờ giữa các lần thử lại khi lưu lỗi (ms) */
+const RETRY_DELAYS = [2000, 5000, 10000, 20000, 30000]
+
+const sync = {
+  timer: null as ReturnType<typeof setTimeout> | null,
+  retryTimer: null as ReturnType<typeof setTimeout> | null,
+  retryCount: 0,
+  pendingValue: null as string | null,
+  writing: false,
+  /** Tài khoản đã đọc dữ liệu từ cloud thành công (chỉ tài khoản này mới được ghi) */
+  loadedUser: null as string | null,
+  /** Đọc cloud lỗi → khoá ghi để không đè mất dữ liệu thật */
+  loadFailed: false,
+  authExpired: false,
+}
+
+/** Đọc dữ liệu từ cloud có bị lỗi không (khi đó KHÔNG được nạp dữ liệu mẫu) */
+export function isCloudLoadFailed(): boolean {
+  return SUPABASE_ENABLED && sync.loadFailed
+}
+
+/** Còn thay đổi chưa lên cloud không */
+export function hasUnsavedCloudChanges(): boolean {
+  return sync.pendingValue !== null || sync.writing
+}
+
+function clearTimers(): void {
+  if (sync.timer) clearTimeout(sync.timer)
+  if (sync.retryTimer) clearTimeout(sync.retryTimer)
+  sync.timer = null
+  sync.retryTimer = null
+}
+
+async function pushNow(): Promise<void> {
+  if (sync.writing || sync.pendingValue === null) return
+
+  const userId = supabaseTokenUserId()
+  if (!userId || userId !== sync.loadedUser) {
+    // Đã đăng xuất / đổi tài khoản: bản sao chưa lưu vẫn nằm trong máy,
+    // sẽ được đẩy lên ở lần đăng nhập sau.
+    sync.pendingValue = null
+    return
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setSyncState({
+      status: 'retrying',
+      message: 'Đang mất mạng — dữ liệu đã giữ trên máy, có mạng sẽ tự lưu lên cloud.',
+    })
+    return // sự kiện 'online' sẽ gọi lại
+  }
+
+  const value = sync.pendingValue
+  sync.pendingValue = null
+  sync.writing = true
+  setSyncState({ status: 'saving' })
+
+  let retryLater = false
+  try {
+    const parsed = JSON.parse(value) as { state?: FinanceState }
+    if (parsed.state) await saveSupabaseState(userId, parsed.state)
+    sync.retryCount = 0
+    sync.authExpired = false
+    if (sync.pendingValue === null) {
+      clearUnsaved(userId)
+      setSyncState({ status: 'saved', lastSavedAt: Date.now() })
+    }
+  } catch (error) {
+    console.warn('[SmartSpend] Không lưu được dữ liệu lên Supabase:', error)
+    if (sync.pendingValue === null) sync.pendingValue = value
+    if (error instanceof SupabaseAuthExpiredError) {
+      sync.authExpired = true
+      setSyncState({
+        status: 'auth',
+        message: 'Phiên đăng nhập đã hết hạn. Dữ liệu vừa nhập vẫn được giữ trên máy — đăng nhập lại để lưu lên cloud.',
+      })
+    } else {
+      retryLater = true
+      const delay = RETRY_DELAYS[Math.min(sync.retryCount, RETRY_DELAYS.length - 1)]
+      sync.retryCount += 1
+      setSyncState({
+        status: 'retrying',
+        message: `Chưa lưu được lên cloud — dữ liệu đã giữ trên máy, tự thử lại sau ${Math.round(delay / 1000)} giây.`,
+      })
+      sync.retryTimer = setTimeout(() => {
+        sync.retryTimer = null
+        void pushNow()
+      }, delay)
+    }
+  } finally {
+    sync.writing = false
+    // Có thay đổi mới trong lúc đang ghi -> ghi tiếp ngay
+    if (sync.pendingValue !== null && !retryLater && !sync.authExpired) void pushNow()
+  }
+}
+
+/** Thử lưu lại ngay (nút "Thử lại" trên giao diện) */
+export function retryCloudSync(): void {
+  clearTimers()
+  void pushNow()
+}
+
+function schedulePush(value: string): void {
+  sync.pendingValue = value
+  if (sync.authExpired) return // chờ đăng nhập lại
+  if (sync.timer) clearTimeout(sync.timer)
+  sync.timer = setTimeout(() => {
+    sync.timer = null
+    if (sync.retryTimer) return // đang chờ thử lại theo lịch
+    void pushNow()
+  }, 400)
+}
+
+let listenersInstalled = false
+function installWindowListeners(): void {
+  if (listenersInstalled || typeof window === 'undefined') return
+  listenersInstalled = true
+
+  window.addEventListener('online', () => {
+    if (sync.pendingValue !== null) retryCloudSync()
+  })
+  window.addEventListener('pagehide', () => {
+    if (sync.timer) {
+      clearTimeout(sync.timer)
+      sync.timer = null
+    }
+    void pushNow()
+  })
+  // Còn dữ liệu chưa lên cloud -> trình duyệt hỏi lại trước khi đóng tab
+  // (dữ liệu vẫn được giữ trong máy, lần mở sau sẽ tự đẩy lên)
+  window.addEventListener('beforeunload', (event) => {
+    if (hasUnsavedCloudChanges()) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+  })
+}
+
 /**
  * Storage của zustand persist trên nền Supabase.
  * • getItem  : đọc các bảng và ghép lại thành FinanceState
- * • setItem  : ghi các bảng (gộp thay đổi trong 400ms để tránh gọi dồn)
+ * • setItem  : giữ bản sao trong máy NGAY, rồi ghi lên cloud (gộp thay đổi
+ *              trong 400ms); lỗi thì tự thử lại, hết phiên thì tự gia hạn.
  */
 export function createSupabaseStorage(): StateStorage {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let pendingValue: string | null = null
-  let writing = false
-
-  const push = async () => {
-    if (writing || pendingValue === null) return
-    const value = pendingValue
-    pendingValue = null
-    writing = true
-    try {
-      const user = await supabaseCurrentUser()
-      if (!user) throw new Error('Chưa đăng nhập Supabase')
-      const parsed = JSON.parse(value) as { state?: FinanceState }
-      if (!parsed.state) return
-      await saveSupabaseState(user.id, parsed.state)
-    } catch (error) {
-      console.warn('[SmartSpend] Không lưu được dữ liệu lên Supabase:', error)
-    } finally {
-      writing = false
-      if (pendingValue !== null) void push()
-    }
-  }
-
-  const schedule = (value: string) => {
-    pendingValue = value
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => {
-      timer = null
-      void push()
-    }, 400)
-  }
-
-  if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', () => {
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
-      void push()
-    })
-  }
+  installWindowListeners()
 
   return {
     getItem: async () => {
-      // Luôn trả về giá trị hợp lệ: nếu Supabase lỗi (mất mạng, token hết hạn,
-      // bảng chưa tạo...) thì coi như chưa có dữ liệu. Nếu để lỗi ném ra,
-      // quá trình hydrate của zustand sẽ treo và app kẹt ở màn hình tải.
-      try {
-        const user = await supabaseCurrentUser()
-        if (!user) return null
-        const state = await loadSupabaseState(user.id)
-        if (!state) return null
-        return JSON.stringify({ state, version: 1 })
-      } catch (error) {
-        console.warn('[SmartSpend] Không đọc được dữ liệu từ Supabase:', error)
+      // Không ném lỗi ra ngoài: nếu ném, quá trình hydrate của zustand sẽ treo
+      // và app kẹt ở màn hình tải.
+      const userId = supabaseTokenUserId()
+      if (!userId) {
+        sync.loadedUser = null
+        sync.loadFailed = false
         return null
       }
+
+      let state: FinanceState | null
+      try {
+        state = await loadSupabaseState(userId)
+      } catch (error) {
+        console.warn('[SmartSpend] Không đọc được dữ liệu từ Supabase:', error)
+        // KHÔNG coi là "tài khoản trống": nếu vậy app sẽ nạp dữ liệu mẫu rồi
+        // ghi đè, xoá mất dữ liệu thật trên cloud.
+        sync.loadedUser = null
+        sync.loadFailed = true
+        setSyncState(
+          error instanceof SupabaseAuthExpiredError
+            ? { status: 'auth', message: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.' }
+            : {
+                status: 'load-failed',
+                message: 'Không tải được dữ liệu từ cloud. Ứng dụng tạm không lưu để tránh ghi đè dữ liệu — hãy tải lại trang.',
+              },
+        )
+        return null
+      }
+
+      sync.loadedUser = userId
+      sync.loadFailed = false
+      sync.authExpired = false
+
+      // Còn thay đổi chưa kịp lên cloud từ lần trước -> dùng bản đó và đẩy lên
+      const unsaved = readUnsaved(userId)
+      if (unsaved) {
+        schedulePush(unsaved)
+        return unsaved
+      }
+
+      setSyncState({ status: 'idle' })
+      return state ? JSON.stringify({ state, version: 1 }) : null
     },
     setItem: async (_name, value) => {
-      schedule(value)
+      const userId = supabaseTokenUserId()
+      // Chưa đọc được dữ liệu của đúng tài khoản này -> không ghi gì cả
+      if (!userId || sync.loadFailed || userId !== sync.loadedUser) return
+      writeUnsaved(userId, value)
+      schedulePush(value)
     },
     removeItem: async () => {
-      const user = await supabaseCurrentUser()
-      if (!user) return
+      const userId = supabaseTokenUserId()
+      if (!userId) return
+      clearUnsaved(userId)
       for (const table of TABLES) {
         await supabaseRequest(
-          `${REST}/${table}?user_id=eq.${encodeURIComponent(user.id)}`,
+          `${REST}/${table}?user_id=eq.${encodeURIComponent(userId)}`,
           { method: 'DELETE' },
         )
       }

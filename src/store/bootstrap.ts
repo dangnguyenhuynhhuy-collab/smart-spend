@@ -1,6 +1,7 @@
 import { currentMonth } from '@/lib/date'
 import { buildSeedPlan } from '@/services/seed'
 import { clearAttachments } from '@/services/attachmentStore'
+import { isCloudLoadFailed } from '@/services/supabase'
 import { useAppStore, whenHydrated } from './useAppStore'
 
 /**
@@ -15,6 +16,13 @@ export async function bootstrapApp(): Promise<void> {
   await whenHydrated()
 
   const store = useAppStore.getState()
+
+  // Không đọc được dữ liệu từ cloud: tuyệt đối không nạp dữ liệu mẫu, vì sẽ
+  // ghi đè (xoá) dữ liệu thật của người dùng trên Supabase.
+  if (isCloudLoadFailed()) {
+    applyTheme(store.settings.theme)
+    return
+  }
 
   if (store.seeded && store.categories.length > 0) {
     applyTheme(store.settings.theme)
