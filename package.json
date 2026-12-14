@@ -13,8 +13,8 @@
     "test:e2e": "python3 scripts/e2e.py",
     "shots": "python3 scripts/shot3.py && python3 scripts/shot_mobile.py",
     "server": "node server/index.js",
-    "dev:api": "VITE_API_URL=http://127.0.0.1:8787 vite",
-    "build:api": "VITE_API_URL=http://127.0.0.1:8787 vite build",
+    "dev:api": "vite --mode api",
+    "build:api": "vite build --mode api",
     "test:api": "python3 scripts/api_e2e.py",
     "test:auth": "python3 scripts/api_auth_test.py",
     "test:login": "python3 scripts/auth_e2e.py",
@@ -37,6 +37,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vite-node": "^6.0.0"
   }
 }
