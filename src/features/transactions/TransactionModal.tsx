@@ -47,6 +47,9 @@ export function TransactionModal({
   const [calculatorOpen, setCalculatorOpen] = useState(false)
   const [error, setError] = useState('')
 
+  const firstCategoryOf = (kind: TransactionType) =>
+    categories.find((c) => c.kind === (kind === 'income' ? 'income' : 'expense'))?.id ?? ''
+
   // Khởi tạo form mỗi khi hộp thoại mở
   useEffect(() => {
     if (!open) return
@@ -59,7 +62,7 @@ export function TransactionModal({
       setNote(transaction.note)
     } else {
       setType(defaultType)
-      setCategoryId('')
+      setCategoryId(firstCategoryOf(defaultType))
       setWalletId(wallets[0]?.id ?? '')
       setAmount('')
       setDate(defaultDate ?? today())
@@ -74,12 +77,23 @@ export function TransactionModal({
     [categories, type],
   )
 
-  // Chọn hạng mục mặc định khi đổi loại giao dịch
+  // Giao dịch MỚI mà danh mục hạng mục tải xong muộn -> chọn hạng mục đầu tiên.
+  // Không áp dụng khi SỬA: trước đây effect này đọc categoryId cũ (rỗng) ngay lúc
+  // mở hộp thoại và ghi đè hạng mục của giao dịch đang sửa thành hạng mục đầu
+  // tiên ("Ăn uống"), khiến tiền bị tính sai hạng mục.
   useEffect(() => {
-    if (!open) return
-    const stillValid = visibleCategories.some((c) => c.id === categoryId)
-    if (!stillValid) setCategoryId(visibleCategories[0]?.id ?? '')
-  }, [type, visibleCategories, categoryId, open])
+    if (!open || transaction || categoryId) return
+    if (visibleCategories[0]) setCategoryId(visibleCategories[0].id)
+  }, [open, transaction, categoryId, visibleCategories])
+
+  const changeType = (value: TransactionType) => {
+    setType(value)
+    setError('')
+    // Đổi Chi <-> Thu: hạng mục cũ không còn hợp lệ thì chọn hạng mục đầu tiên của loại mới
+    const kind = value === 'income' ? 'income' : 'expense'
+    const current = categories.find((c) => c.id === categoryId)
+    if (!current || current.kind !== kind) setCategoryId(firstCategoryOf(value))
+  }
 
   const amountValue = Number(amount || 0)
   const selectedCategory = categories.find((c) => c.id === categoryId)
@@ -150,10 +164,7 @@ export function TransactionModal({
           {/* Loại giao dịch */}
           <Segmented
             value={type}
-            onChange={(value) => {
-              setType(value)
-              setError('')
-            }}
+            onChange={changeType}
             className="w-full"
             options={[
               { value: 'expense', label: 'Chi tiêu' },
